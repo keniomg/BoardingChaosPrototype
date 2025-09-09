@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>ObservableCollections</name>
+    </assembly>
+    <members>
+        <member name="M:ObservableCollections.AlternateIndexList`1.TryReplaceAlternateIndex(System.Int32,System.Int32)">
+            <summary>NOTE: when replace successfully, list has been sorted.</summary>
+        </member>
+        <member name="T:ObservableCollections.Internal.CloneCollection`1">
+            <summary>
+            ReadOnly cloned collection.
+            </summary>
+        </member>
+        <member name="T:ObservableCollections.NotifyCollectionChangedEventArgs`1">
+            <summary>
+            Contract:
+                IsSingleItem ? (NewItem, OldItem) : (NewItems, OldItems)
+                Action.Add
+                    NewItem, NewItems, NewStartingIndex
+                Action.Remove
+                    OldItem, OldItems, OldStartingIndex
+                Action.Replace
+                    NewItem, NewItems, OldItem, OldItems, (NewStartingIndex, OldStartingIndex = samevalue)
+                Action.Move
+                    NewStartingIndex, OldStartingIndex
+                Action.Reset
+                    SortOperation(IsClear, IsReverse, Comparer)
+            </summary>
+        </member>
+        <member name="M:ObservableCollections.ObservableList`1.ToNotifyCollectionChangedSlim">
+            <summary>
+            Create faster, compact INotifyCollectionChanged view, however it does not support ***Range.
+            </summary>
+        </member>
+        <member name="M:ObservableCollections.ObservableList`1.ToNotifyCollectionChangedSlim(ObservableCollections.ICollectionEventDispatcher)">
+            <summary>
+            Create faster, compact INotifyCollectionChanged view, however it does not support ***Range.
+            </summary>
+        </member>
+    </members>
+</doc>
