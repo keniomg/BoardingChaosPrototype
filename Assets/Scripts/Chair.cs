@@ -1,5 +1,7 @@
 ﻿using UnityEngine;
 using System;
+using DG.Tweening;
+using System.Threading.Tasks;
 
 public class Chair : IDisposable
 {
@@ -11,6 +13,8 @@ public class Chair : IDisposable
     public Passenger Passenger { get; private set; }
     public bool HasPassenger => Passenger != null;
     public PassengerType PassengerType => HasPassenger ? Passenger.Type : PassengerType.None;
+
+    private Tween _moveTween;
 
     public Chair(ChairType type, Vector2Int gridPos, Vector3 worldPos, bool isStatic)
     {
@@ -34,19 +38,36 @@ public class Chair : IDisposable
         Passenger = null;
     }
 
-    public void MoveTo(Vector2Int newGridPos, Vector3 newWorldPos)
+    public Task MoveTo(Vector2Int newGridPos, Vector3 newWorldPos)
     {
         if (IsStatic) 
-            return;
+            return Task.CompletedTask;
+
+        // Останавливаем предыдущую анимацию
+        _moveTween?.Kill();
 
         GridPosition = newGridPos;
         WorldPosition = newWorldPos;
 
-        if (VisualObject != null)
-            VisualObject.transform.position = newWorldPos;
+        var completionSource = new TaskCompletionSource<bool>();
 
-        if (HasPassenger && Passenger.VisualObject != null)
-            Passenger.VisualObject.transform.position = newWorldPos + Vector3.up * 0.5f;
+        // Анимация движения кресла
+        _moveTween = VisualObject.transform.DOMove(newWorldPos, 0.5f)
+            .SetEase(Ease.OutBack)
+            .OnComplete(() =>
+            {
+                // Если есть пассажир, двигаем его тоже
+                if (HasPassenger)
+                {
+                    Passenger.VisualObject.transform.DOMove(
+                        newWorldPos + Vector3.up * 0.5f,
+                        0.5f
+                    ).SetEase(Ease.OutBack);
+                }
+                completionSource.SetResult(true);
+            });
+
+        return completionSource.Task;
     }
 
     public void Dispose()

@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using System.Threading.Tasks;
+using DG.Tweening;
 
 public class Car
 {
@@ -8,6 +9,7 @@ public class Car
     public GameObject VisualObject { get; private set; }
     public bool IsWaiting { get; private set; } = true;
 
+    private Tween _driveTween;
     private readonly ICarService _carService;
 
     public Car(PassengerType passengerType, Vector3 position, int queuePosition, ICarService carService)
@@ -35,37 +37,40 @@ public class Car
         return true;
     }
 
-    private async void DriveAway()
+    public async void DriveAway()
     {
-        await SmoothMove(VisualObject.transform, WorldPosition + Vector3.right * 10f, 2.0f);
+        var targetPosition = WorldPosition + Vector3.right * 10f;
 
-        if (VisualObject != null)
-        {
-            Object.Destroy(VisualObject);
-        }
+        var completionSource = new TaskCompletionSource<bool>();
 
+        _driveTween = VisualObject.transform.DOMove(targetPosition, 2.0f)
+            .SetEase(Ease.InOutQuad)
+            .OnComplete(() =>
+            {
+                if (VisualObject != null)
+                {
+                    GameObject.Destroy(VisualObject);
+                }
+                completionSource.SetResult(true);
+            });
+
+        await completionSource.Task;
         (_carService as CarService)?.OnCarLeft(this);
     }
 
-    public async Task MoveInQueue(Vector3 newPosition)
+    public Task MoveInQueue(Vector3 newPosition)
     {
         WorldPosition = newPosition;
-        await SmoothMove(VisualObject.transform, newPosition, 0.5f);
-    }
 
-    private async Task SmoothMove(Transform transform, Vector3 target, float duration)
-    {
-        float elapsed = 0f;
-        Vector3 startPos = transform.position;
+        _driveTween?.Kill();
 
-        while (elapsed < duration)
-        {
-            transform.position = Vector3.Lerp(startPos, target, elapsed / duration);
-            elapsed += Time.deltaTime;
-            await Task.Yield();
-        }
+        var completionSource = new TaskCompletionSource<bool>();
 
-        transform.position = target;
+        _driveTween = VisualObject.transform.DOMove(newPosition, 0.5f)
+            .SetEase(Ease.OutSine)
+            .OnComplete(() => completionSource.SetResult(true));
+
+        return completionSource.Task;
     }
 
     private GameObject CreateVisualObject()

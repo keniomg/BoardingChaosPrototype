@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using DG.Tweening;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -10,6 +11,8 @@ public class Passenger : System.IDisposable
     public GameObject VisualObject { get; private set; }
     public bool IsMoving { get; private set; }
 
+    private Tween _moveTween;
+
     public Passenger(PassengerType type, Vector2Int gridPos, Vector3 worldPos)
     {
         Type = type;
@@ -19,10 +22,24 @@ public class Passenger : System.IDisposable
         IsMoving = false;
     }
 
+    public void ChangeType(PassengerType newType)
+    {
+        Type = newType;
+        UpdateVisualColor();
+    }
+
+    private void UpdateVisualColor()
+    {
+        if (VisualObject != null)
+        {
+            var renderer = VisualObject.GetComponent<Renderer>();
+            renderer.material.color = GetPassengerColor(Type);
+        }
+    }
+
     public async Task MoveAlongPath(List<Vector3> path)
     {
-        if (path == null || path.Count == 0)
-            return;
+        _moveTween?.Kill();
 
         IsMoving = true;
 
@@ -32,7 +49,6 @@ public class Passenger : System.IDisposable
             {
                 await MoveToPoint(point);
                 WorldPosition = point;
-
                 GridPosition = CalculateGridPosition(point);
             }
         }
@@ -42,25 +58,16 @@ public class Passenger : System.IDisposable
         }
     }
 
-    private async Task MoveToPoint(Vector3 target)
+    private Task MoveToPoint(Vector3 target)
     {
-        float duration = 0.3f;
-        float elapsed = 0f;
-        Vector3 startPos = VisualObject.transform.position;
+        var completionSource = new TaskCompletionSource<bool>();
 
-        while (elapsed < duration)
-        {
-            if (VisualObject == null) break;
+        _moveTween = VisualObject.transform.DOMove(target, 0.3f)
+            .SetEase(Ease.OutQuad)
+            .OnComplete(() => completionSource.SetResult(true))
+            .OnKill(() => completionSource.SetResult(false));
 
-            VisualObject.transform.position = Vector3.Lerp(startPos, target, elapsed / duration);
-            elapsed += Time.deltaTime;
-            await Task.Yield();
-        }
-
-        if (VisualObject != null)
-        {
-            VisualObject.transform.position = target;
-        }
+        return completionSource.Task;
     }
 
     private Vector2Int CalculateGridPosition(Vector3 worldPosition)

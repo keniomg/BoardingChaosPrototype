@@ -121,7 +121,9 @@ public class Game : IInitializable, ITickable
     private async Task StartGameplay()
     {
         await Task.Delay(1000);
-        if (!_isInitialized) return;
+
+        if (!_isInitialized) 
+            return;
 
         await TestPassengerMovement();
     }
@@ -141,12 +143,9 @@ public class Game : IInitializable, ITickable
     private Passenger FindFirstPassenger()
     {
         foreach (var chair in _chairs)
-        {
             if (chair.HasPassenger)
-            {
                 return chair.Passenger;
-            }
-        }
+
         return null;
     }
 

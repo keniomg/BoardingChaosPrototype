@@ -47,9 +47,7 @@ public class PassengerService : IPassengerService, IInitializable
             return false;
 
         if (passenger.IsMoving)
-        {
             return false;
-        }
 
         var path = _pathfindingService.FindPath(passenger.WorldPosition, car.WorldPosition);
 
