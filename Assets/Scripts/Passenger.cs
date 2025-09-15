@@ -1,5 +1,4 @@
-﻿using DG.Tweening;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -8,46 +7,56 @@ public class Passenger : System.IDisposable
     public PassengerType Type { get; private set; }
     public Vector2Int GridPosition { get; private set; }
     public Vector3 WorldPosition { get; private set; }
-    public GameObject VisualObject { get; private set; }
     public bool IsMoving { get; private set; }
+    public bool IsSitting { get; private set; } = true; // Новое свойство
 
-    private Tween _moveTween;
+    public PassengerView View { get; set; }
 
     public Passenger(PassengerType type, Vector2Int gridPos, Vector3 worldPos)
     {
         Type = type;
         GridPosition = gridPos;
         WorldPosition = worldPos;
-        VisualObject = CreateVisualObject();
         IsMoving = false;
+        IsSitting = true;
     }
 
     public void ChangeType(PassengerType newType)
     {
         Type = newType;
-        UpdateVisualColor();
+        View?.UpdateVisual(Type);
     }
 
-    private void UpdateVisualColor()
+    public async Task MoveToCar(Car car)
     {
-        if (VisualObject != null)
+        IsSitting = false;
+        IsMoving = true;
+
+        try
         {
-            var renderer = VisualObject.GetComponent<Renderer>();
-            renderer.material.color = GetPassengerColor(Type);
+            // Получаем путь до машины (должен быть рассчитан в LevelService)
+            var path = CalculatePathToCar(car);
+            await MoveAlongPath(path);
+
+            // Теперь пассажир готов войти в машину
+            WorldPosition = car.WorldPosition;
+            GridPosition = CalculateGridPosition(car.WorldPosition);
+        }
+        finally
+        {
+            IsMoving = false;
         }
     }
 
     public async Task MoveAlongPath(List<Vector3> path)
     {
-        _moveTween?.Kill();
-
         IsMoving = true;
 
         try
         {
             foreach (var point in path)
             {
-                await MoveToPoint(point);
+                await View.MoveToPoint(point);
                 WorldPosition = point;
                 GridPosition = CalculateGridPosition(point);
             }
@@ -58,16 +67,18 @@ public class Passenger : System.IDisposable
         }
     }
 
-    private Task MoveToPoint(Vector3 target)
+    private List<Vector3> CalculatePathToCar(Car car)
     {
-        var completionSource = new TaskCompletionSource<bool>();
+        // Здесь должна быть логика расчета пути
+        // Пока просто возвращаем прямую линию к машине
+        var path = new List<Vector3>
+        {
+            WorldPosition,
+            new Vector3(car.WorldPosition.x, WorldPosition.y, WorldPosition.z),
+            car.WorldPosition
+        };
 
-        _moveTween = VisualObject.transform.DOMove(target, 0.3f)
-            .SetEase(Ease.OutQuad)
-            .OnComplete(() => completionSource.SetResult(true))
-            .OnKill(() => completionSource.SetResult(false));
-
-        return completionSource.Task;
+        return path;
     }
 
     private Vector2Int CalculateGridPosition(Vector3 worldPosition)
@@ -78,52 +89,14 @@ public class Passenger : System.IDisposable
         );
     }
 
-    public void EnterCar(Car car)
+    public void EnterCar()
     {
-        if (VisualObject != null)
-        {
-            GameObject.Destroy(VisualObject);
-            VisualObject = null;
-        }
+        IsSitting = false;
+        View?.Hide();
     }
 
     public void Dispose()
     {
-        if (VisualObject != null)
-        {
-            GameObject.Destroy(VisualObject);
-            VisualObject = null;
-        }
-    }
-
-    private GameObject CreateVisualObject()
-    {
-        var obj = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        obj.transform.position = WorldPosition;
-        obj.transform.localScale = new Vector3(0.7f, 0.7f, 0.7f);
-
-        var renderer = obj.GetComponent<Renderer>();
-        renderer.material = new Material(Shader.Find("Standard"));
-        renderer.material.color = GetPassengerColor(Type);
-
-        var collider = obj.GetComponent<Collider>();
-        if (collider != null) collider.isTrigger = true;
-
-        return obj;
-    }
-
-    private Color GetPassengerColor(PassengerType type)
-    {
-        switch (type)
-        {
-            case PassengerType.Red: 
-                return Color.red;
-
-            case PassengerType.Blue: 
-                return Color.blue;
-
-            default: 
-                return Color.white;
-        }
+        View?.Dispose();
     }
 }

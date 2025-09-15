@@ -8,9 +8,9 @@ public class SwapService : ISwapService, IInitializable
     public bool CanSwap { get; private set; } = true;
 
     private readonly IPassengerService _passengerService;
-    private readonly ILevelLoaderService _levelService;
+    private readonly ILevelService _levelService;
 
-    public SwapService(IPassengerService passengerService, ILevelLoaderService levelService)
+    public SwapService(IPassengerService passengerService, ILevelService levelService)
     {
         _passengerService = passengerService;
         _levelService = levelService;

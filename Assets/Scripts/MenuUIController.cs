@@ -69,7 +69,8 @@ public class MenuUIController : MonoBehaviour
 
         // Скрываем все панели initially
         foreach (var panel in _panels.Values)
-            if (panel != null) panel.SetActive(false);
+            if (panel != null) 
+                panel.SetActive(false);
     }
 
     private void SetupEventListeners()

@@ -8,5 +8,7 @@
     Settings,
     Shop,
     Profile,
-    Loading
+    Loading,
+    LevelComplete,
+    LevelFailed
 }

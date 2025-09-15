@@ -1,177 +1,92 @@
 using UnityEngine;
-using System.Threading.Tasks;
 using Zenject;
-using System.Collections.Generic;
 
-public class Game : IInitializable, ITickable
+public class GameController : IInitializable
 {
-    private readonly ILevelLoaderService _levelService;
-    private readonly IPassengerService _passengerService;
-    private readonly ICarService _carService;
-    private readonly IPathfindingService _pathfindingService;
-    private readonly LevelData _levelData;
-    private readonly RoadConfiguration _roadConfig;
+    private readonly ILevelService _levelService;
+    private readonly IUIService _uiService;
+    
+    private LevelData _currentLevelData;
 
-    private bool _isInitialized = false;
-    private List<Chair> _chairs = new List<Chair>();
-    private List<GameObject> _coins = new List<GameObject>();
-
-    public Game(
-        ILevelLoaderService levelService,
-        IPassengerService passengerService,
-        ICarService carService,
-        IPathfindingService pathfindingService,
-        LevelData levelData,
-        RoadConfiguration roadConfig)
+    [Inject]
+    public GameController(
+        ILevelService levelService,
+        IUIService uiService)
     {
         _levelService = levelService;
-        _passengerService = passengerService;
-        _carService = carService;
-        _pathfindingService = pathfindingService;
-        _levelData = levelData;
-        _roadConfig = roadConfig;
+        _uiService = uiService;
     }
 
     public void Initialize()
     {
-        Debug.Log("GameManager initialized");
-        LoadLevel();
-        _ = StartGameplay();
+        Debug.Log("GameController initialized");
+        // Теперь уровень загружается только когда игрок выберет его в меню
     }
 
-    public void Tick()
+    public async void StartLevel(string levelId)
     {
-        if (!_isInitialized) return;
-        // Логика на каждый кадр
-    }
+        // Загружаем данные уровня
+        _currentLevelData = _levelManagerService.GetLevelData(levelId);
 
-    private void LoadLevel()
-    {
-        _levelService.LoadLevel(_levelData);
-        CreateLevelObjects();
-        _isInitialized = true;
-        Debug.Log($"Level '{_levelData.LevelName}' loaded");
-    }
-
-    private void CreateLevelObjects()
-    {
-        for (int y = 0; y < LevelData.GridHeight; y++)
+        if (_currentLevelData == null)
         {
-            for (int x = 0; x < LevelData.GridWidth; x++)
-            {
-                var cell = _levelService.Grid[x, y];
-                CreateCellObject(cell);
-            }
-        }
-    }
+            Debug.LogError($"Level {levelId} not found!");
 
-    private void CreateCellObject(CellData cell)
-    {
-        switch (cell.ContentType)
-        {
-            case CellContentType.Chair:
-                CreateChair(cell);
-                break;
-
-            case CellContentType.Coin:
-                CreateCoin(cell);
-                break;
-        }
-    }
-
-    private void CreateChair(CellData cell)
-    {
-        // Определяем, статичное ли кресло
-        bool isStatic = cell.ChairType == ChairType.Static;
-
-        // Создаем кресло с правильным конструктором
-        var chair = new Chair(cell.ChairType, cell.GridPosition, cell.WorldPosition, isStatic);
-        cell.ChairObject = chair;
-        _chairs.Add(chair);
-
-        // Если в данных клетки указан пассажир
-        if (cell.PassengerType != PassengerType.None)
-        {
-            var passenger = _passengerService.CreatePassenger(
-                cell.PassengerType,
-                cell.GridPosition,
-                cell.WorldPosition + Vector3.up * 0.5f
-            );
-            chair.AssignPassenger(passenger);
-        }
-    }
-
-    private void CreateCoin(CellData cell)
-    {
-        cell.HasCoin = true;
-        var coinObject = CreateCoinObject(cell.WorldPosition);
-        cell.CoinObject = coinObject;
-        _coins.Add(coinObject);
-    }
-
-    private GameObject CreateCoinObject(Vector3 position)
-    {
-        var coin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        coin.transform.position = position + Vector3.up * 0.2f;
-        coin.transform.localScale = new Vector3(0.3f, 0.05f, 0.3f);
-        coin.GetComponent<Renderer>().material.color = Color.yellow;
-        return coin;
-    }
-
-    private async Task StartGameplay()
-    {
-        await Task.Delay(1000);
-
-        if (!_isInitialized) 
             return;
+        }
 
-        await TestPassengerMovement();
+        // Показываем экран загрузки
+        _uiService.ShowLoadingScreen();
+        
+        // Загружаем уровень
+        _levelService.LoadLevel(_currentLevelData);
+        
+        // Скрываем экран загрузки
+        _uiService.HideLoadingScreen();
+        
+        // Показываем игровой UI
+        _uiService.ShowGameUI();
+        
+        Debug.Log($"Level '{_currentLevelData.LevelName}' started");
     }
 
-    private async Task TestPassengerMovement()
+    public void EndLevel(bool isWin, int movesCount)
     {
-        var passenger = FindFirstPassenger();
-        var car = _carService.GetFirstCar();
-
-        if (passenger != null && car != null)
+        // Сохраняем прогресс
+        if (isWin)
         {
-            bool success = await _passengerService.MovePassengerToCar(passenger, car);
-            Debug.Log(success ? "Успех!" : "Не удалось");
+            _levelManagerService.CompleteLevel(_currentLevelData.LevelId, movesCount);
         }
+        
+        // Показываем результаты
+        _uiService.ShowLevelResults(isWin, movesCount);
+        
+        // Выгружаем уровень
+        _levelService.UnloadLevel();
+        
+        // Возвращаем в меню
+        _uiService.ShowMainMenu();
     }
 
-    private Passenger FindFirstPassenger()
+    public void PauseGame()
     {
-        foreach (var chair in _chairs)
-            if (chair.HasPassenger)
-                return chair.Passenger;
-
-        return null;
+        // Логика паузы
+        _uiService.ShowPauseMenu();
     }
 
-    public void Cleanup()
+    public void ResumeGame()
     {
-        // Очищаем сервисы
-        _carService.Cleanup();
-        _passengerService.Cleanup();
+        // Логика возобновления
+        _uiService.HidePauseMenu();
+    }
 
-        // Очищаем объекты уровня
-        foreach (var chair in _chairs)
+    public void ReturnToMenu()
+    {
+        if (_levelService.IsLevelLoaded)
         {
-            chair.Dispose();
+            _levelService.UnloadLevel();
         }
-        _chairs.Clear();
-
-        foreach (var coin in _coins)
-        {
-            if (coin != null)
-            {
-                UnityEngine.Object.Destroy(coin);
-            }
-        }
-        _coins.Clear();
-
-        _isInitialized = false;
-        Debug.Log("GameManager cleaned up");
+        
+        _uiService.ShowMainMenu();
     }
 }

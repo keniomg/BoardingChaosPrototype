@@ -1,5 +1,6 @@
-using UnityEngine;
 using System.Collections.Generic;
+using System;
+using UnityEngine;
 
 [CreateAssetMenu(fileName = "LevelData", menuName = "Game/Level Data")]
 public class LevelData : ScriptableObject
@@ -7,22 +8,39 @@ public class LevelData : ScriptableObject
     public const int GridWidth = 4;
     public const int GridHeight = 8;
 
-    public string LevelName;
-    public int InitialMoves = 20;
-    public int TargetScore = 1000;
+    [SerializeField] public int movesForPerfect { get; private set; } = 10;
+    [SerializeField] public int movesForGood { get; private set; } = 15;
+    [SerializeField] public int movesForOk { get; private set; } = 20;
 
-    [SerializeField] private CellData[] _grid = new CellData[GridWidth * GridHeight];
+    public int LevelId { get; private set; }
+    public string LevelName { get; private set; }
 
-    public CellData this[int x, int y]
+    [SerializeField] private CellData[] _grid;
+
+    public readonly List<CellData> gridData = new List<CellData>();
+
+    public List<CarData> carsData = new List<CarData>();
+
+    public DateTime creationDate;
+    public DateTime lastModified;
+
+    public CellData GetCell(Vector2Int gridPosition)
     {
-        get => _grid[y * GridWidth + x];
-        set => _grid[y * GridWidth + x] = value;
+        return gridData.Find(cell => cell.GridPosition == gridPosition);
     }
 
-    public CellData this[Vector2Int gridPos]
+    public void SetCell(CellData cellData)
     {
-        get => _grid[gridPos.y * GridWidth + gridPos.x];
-        set => _grid[gridPos.y * GridWidth + gridPos.x] = value;
+        var index = gridData.FindIndex(cell => cell.GridPosition == cellData.GridPosition);
+
+        if (index >= 0)
+        {
+            gridData[index] = cellData;
+        }
+        else
+        {
+            gridData.Add(cellData);
+        }
     }
 
     private void OnEnable()
@@ -39,7 +57,7 @@ public class LevelData : ScriptableObject
                 if (_grid[index] == null)
                     _grid[index] = new CellData();
 
-                _grid[index].GridPosition = new Vector2Int(x, y);
+                _grid[index].SetGridPosition(x, y);
             }
         }
     }

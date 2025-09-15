@@ -1,14 +1,23 @@
-using System;
-using System.Collections;
+﻿using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
 
 public interface ILevelService
 {
-    LevelData CurrentLevel { get; }
-    int CurrentLevelId { get; }
-    event Action<LevelData> OnLevelLoaded;
+    bool IsLevelLoaded { get; }
 
-    void LoadLevel(int levelId);
-    void LoadNextLevel();
-    void ReloadCurrentLevel();
-    bool HasNextLevel();
+    void LoadLevel(LevelData levelData);
+    void UnloadLevel();
+
+    bool CanInteract();
+    void OnChairSelected(Chair chair);
+    void OnChairDeselected();
+    Task<bool> TryProcessChairMovement(Chair chair, Vector2Int targetPosition);
+    Task ProcessAutomaticPassengerMovement();
+
+    Chair GetChairByView(ChairView chairView);
+    void RegisterChair(Chair chair, ChairView chairView);
+
+    Car GetFirstCar();
+    List<Car> GetAllCars();
 }

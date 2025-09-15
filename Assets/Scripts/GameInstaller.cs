@@ -15,7 +15,7 @@ public class GameInstaller : ScriptableObjectInstaller<GameInstaller>
         Container.BindInstance(_testLevel).IfNotBound();
 
         // Основные сервисы
-        Container.BindInterfacesAndSelfTo<ILevelLoaderService>().FromMethod(CreateLevelService).AsSingle();
+        Container.BindInterfacesAndSelfTo<ILevelService>().FromMethod(CreateLevelService).AsSingle();
         Container.BindInterfacesAndSelfTo<IPathfindingService>().AsSingle();
         Container.BindInterfacesAndSelfTo<ICarService>().AsSingle();
         Container.BindInterfacesAndSelfTo<IPassengerService>().AsSingle();
@@ -42,10 +42,10 @@ public class GameInstaller : ScriptableObjectInstaller<GameInstaller>
         Container.BindInterfacesAndSelfTo<Game>().AsSingle().NonLazy();
     }
 
-    private ILevelLoaderService CreateLevelService(InjectContext context)
+    private ILevelService CreateLevelService(InjectContext context)
     {
         var levelData = context.Container.Resolve<LevelData>();
-        var levelService = new LevelLoaderService();
+        var levelService = new LevelService();
         levelService.LoadLevel(levelData);
 
         return levelService;

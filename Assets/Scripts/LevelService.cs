@@ -1,67 +1,210 @@
-Ôªøusing System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Threading.Tasks;
 using UnityEngine;
 using Zenject;
 
-public class LevelService : ILevelService, IInitializable
+public class LevelService : ILevelService
 {
-    public LevelData CurrentLevel { get; private set; }
-    public int CurrentLevelId { get; private set; }
-    public event Action<LevelData> OnLevelLoaded;
+    public bool IsLevelLoaded { get; private set; }
 
-    private readonly DiContainer _container;
-    private readonly IProgressService _progressService;
-    private List<LevelData> _allLevels = new List<LevelData>();
+    private List<Chair> _chairs = new List<Chair>();
+    private List<Car> _cars = new List<Car>();
+    private List<Passenger> _passengers = new List<Passenger>();
 
-    public LevelService(DiContainer container, IProgressService progressService)
+    private readonly IPathfindingService _pathfindingService;
+    private readonly IGridService _gridService;
+    private readonly IChairMovementService _chairMovementService;
+    private readonly Dictionary<ChairView, Chair> _chairViewToChairMap = new Dictionary<ChairView, Chair>();
+
+    private bool _isProcessingMovement = false;
+
+    [Inject]
+    public LevelService(IPathfindingService pathfindingService, IGridService gridService, IChairMovementService chairMovementService)
     {
-        _container = container;
-        _progressService = progressService;
+        _pathfindingService = pathfindingService;
+        _gridService = gridService;
+        _chairMovementService = chairMovementService;
     }
 
-    public void Initialize()
+    public void LoadLevel(LevelData levelData)
     {
-        LoadAllLevels();
-        LoadLevel(1); // –ó–∞–≥—Ä—É–∂–∞–µ–º –ø–µ—Ä–≤—ã–π —É—Ä–æ–≤–µ–Ω—å –ø–æ —É–º–æ–ª—á–∞–Ω–∏—é
+        if (IsLevelLoaded)
+            UnloadLevel();
+
+        _gridService.InitializeGrid(LevelData.GridWidth, LevelData.GridHeight);
+
+        CreateLevelObjects(levelData);
+
+        IsLevelLoaded = true;
     }
 
-    public void LoadLevel(int levelId)
+    public void UnloadLevel()
     {
-        if (levelId <= 0 || levelId > _allLevels.Count) return;
+        if (IsLevelLoaded == false)
+            return;
 
-        CurrentLevelId = levelId;
-        CurrentLevel = _allLevels[levelId - 1];
+        // Œ˜Ë˘‡ÂÏ ‚ÒÂ Ó·˙ÂÍÚ˚ ÛÓ‚Ìˇ
+        foreach (var chair in _chairs)
+            chair.Dispose();
 
-        OnLevelLoaded?.Invoke(CurrentLevel);
-        Debug.Log($"–£—Ä–æ–≤–µ–Ω—å {levelId} –∑–∞–≥—Ä—É–∂–µ–Ω: {CurrentLevel.LevelName}");
+        foreach (var car in _cars)
+            car.Dispose();
+
+        foreach (var passenger in _passengers)
+            passenger.Dispose();
+
+        _chairs.Clear();
+        _cars.Clear();
+        _passengers.Clear();
+        _chairViewToChairMap.Clear();
+
+        _gridService.ClearAllOccupancies();
+
+        IsLevelLoaded = false;
     }
 
-    public void LoadNextLevel()
+    private void CreateLevelObjects(LevelData levelData)
     {
-        if (HasNextLevel())
+        // «‰ÂÒ¸ ‰ÓÎÊÌ‡ ·˚Ú¸ ÎÓ„ËÍ‡ ÒÓÁ‰‡ÌËˇ Ó·˙ÂÍÚÓ‚ ËÁ LevelData
+        // œÓÍ‡ Á‡„ÎÛ¯Í‡ - Ó·˙ÂÍÚ˚ ·Û‰ÛÚ ÒÓÁ‰‡‚‡Ú¸Òˇ ˜ÂÂÁ Ù‡·ËÍË
+    }
+
+    public void RegisterChair(Chair chair, ChairView chairView)
+    {
+        _chairs.Add(chair);
+        _chairViewToChairMap[chairView] = chair;
+
+        var gridPos = _gridService.WorldToGridPosition(chair.WorldPosition);
+        _gridService.SetCellOccupied(gridPos, true);
+    }
+
+    public Chair GetChairByView(ChairView chairView)
+    {
+        return _chairViewToChairMap.TryGetValue(chairView, out var chair) ? chair : null;
+    }
+
+    public Car GetFirstCar()
+    {
+        return _cars.Count > 0 ? _cars[0] : null;
+    }
+
+    public List<Car> GetAllCars()
+    {
+        return new List<Car>(_cars);
+    }
+
+    public bool CanInteract()
+    {
+        return !_isProcessingMovement;
+    }
+
+    public void OnChairSelected(Chair chair)
+    {
+        if (CanInteract() == false)
+            return;
+
+        _chairMovementService.HighlightAvailableMoves(chair);
+    }
+
+    public void OnChairDeselected()
+    {
+        _chairMovementService.ClearHighlights();
+    }
+
+    public async Task<bool> TryProcessChairMovement(Chair chair, Vector2Int targetPosition)
+    {
+        if (CanInteract() == false)
+            return false;
+
+        var success = await _chairMovementService.MoveChair(chair, targetPosition);
+
+        if (success)
+            await ProcessAutomaticPassengerMovement();
+
+        return success;
+    }
+
+    public async Task ProcessAutomaticPassengerMovement()
+    {
+        if (_isProcessingMovement)
+            return;
+
+        _isProcessingMovement = true;
+
+        try
         {
-            LoadLevel(CurrentLevelId + 1);
+            var movingPassengers = new List<(Passenger, Car, List<Vector3>)>();
+
+            foreach (var passenger in _passengers)
+            {
+                if (passenger.IsSitting)
+                {
+                    var car = FindCarForPassenger(passenger);
+
+                    if (car != null && CanReachCar(passenger, car))
+                    {
+                        var path = CalculatePathToCar(passenger, car);
+
+                        if (path != null && path.Count > 0)
+                            movingPassengers.Add((passenger, car, path));
+                    }
+                }
+            }
+
+            foreach (var (passenger, car, path) in movingPassengers)
+            {
+                var chair = FindChairWithPassenger(passenger);
+
+                if (chair != null)
+                {
+                    chair.RemovePassenger();
+                    await passenger.MoveAlongPath(path);
+
+                    if (car.AcceptPassenger(passenger))
+                    {
+                        _passengers.Remove(passenger);
+                        passenger.Dispose();
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _isProcessingMovement = false;
         }
     }
 
-    public void ReloadCurrentLevel()
+    private bool CanReachCar(Passenger passenger, Car car)
     {
-        LoadLevel(CurrentLevelId);
+        var startPos = _gridService.WorldToGridPosition(passenger.WorldPosition);
+        var endPos = _gridService.WorldToGridPosition(car.WorldPosition);
+
+        return _pathfindingService.IsPathAvailable(startPos, endPos);
     }
 
-    public bool HasNextLevel()
+    private List<Vector3> CalculatePathToCar(Passenger passenger, Car car)
     {
-        return CurrentLevelId < _allLevels.Count &&
-               _progressService.IsLevelUnlocked(CurrentLevelId + 1);
+        var startGridPos = _gridService.WorldToGridPosition(passenger.WorldPosition);
+        var endGridPos = _gridService.WorldToGridPosition(car.WorldPosition);
+
+        var gridPath = _pathfindingService.FindPath(startGridPos, endGridPos);
+
+        if (gridPath == null)
+            return null;
+
+        return _pathfindingService.ConvertPathToWorldPositions(gridPath, passenger.WorldPosition.y);
     }
 
-    private void LoadAllLevels()
+    private Chair FindChairWithPassenger(Passenger passenger)
     {
-        // –ó–∞–≥—Ä—É–∑–∫–∞ –≤—Å–µ—Ö —É—Ä–æ–≤–Ω–µ–π –∏–∑ Resources
-        var levels = Resources.LoadAll<LevelData>("Levels");
-        _allLevels = levels.OrderBy(l => l.name).ToList();
+        return _chairs.Find(chair => chair.Passenger == passenger);
+    }
 
-        Debug.Log($"–ó–∞–≥—Ä—É–∂–µ–Ω–æ {_allLevels.Count} —É—Ä–æ–≤–Ω–µ–π");
+    private Car FindCarForPassenger(Passenger passenger)
+    {
+        return _cars.Find(car =>
+            car.CanAcceptPassenger(passenger) &&
+            car.IsFirstInQueue
+        );
     }
 }

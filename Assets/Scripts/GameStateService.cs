@@ -9,11 +9,11 @@ public class GameStateService : IGameStateService, IInitializable
     public GameState CurrentState { get; private set; } = GameState.Loading;
     public event Action<GameState, GameState> OnStateChanged;
 
-    private readonly ILevelLoaderService _levelService;
+    private readonly ILevelService _levelService;
     private readonly IPassengerService _passengerService;
     private readonly ICarService _carService;
 
-    public GameStateService(ILevelLoaderService levelService, IPassengerService passengerService, ICarService carService)
+    public GameStateService(ILevelService levelService, IPassengerService passengerService, ICarService carService)
     {
         _levelService = levelService;
         _passengerService = passengerService;

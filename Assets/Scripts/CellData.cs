@@ -4,20 +4,15 @@ using UnityEngine;
 [Serializable]
 public class CellData
 {
-    public const float CellSize = 0.95f;
+    public const float CellSize = 1f;
     public const float CellHeight = 0.15f;
 
-    public Vector2Int GridPosition;
-    public Vector3 WorldPosition;
+    public Vector2Int GridPosition { get; private set; }
+    public Vector3 WorldPosition { get; private set; }
+    public CellContentType ContentType { get; private set; }
 
-    public CellContentType ContentType;
-
-    public ChairType ChairType;
-    public Chair ChairObject;
-    public PassengerType PassengerType;
-
-    public bool HasCoin;
-    public GameObject CoinObject;
-
-    [NonSerialized] public GameObject VisualInstance;
+    public void SetGridPosition(int x, int y)
+    {
+        GridPosition = new Vector2Int(x, y);
+    }
 }

@@ -27,28 +27,39 @@ public class ProgressService : IProgressService, IInitializable
         return new LevelRecord();
     }
 
-    public void UpdateLevelRecord(int levelId, int score, int stars, bool isPerfect)
+    public void UpdateLevelRecord(int levelId, int score, int stars)
     {
-        if (_levelRecords.ContainsKey(levelId) == false)
-            _levelRecords[levelId] = new LevelRecord();
+        var currentRecord = GetLevelRecord(levelId);
 
-        var record = _levelRecords[levelId];
+        bool isNewRecord = false;
+        bool isPerfect = stars == 3;
 
-        if (score > record.BestScore)
-            record.BestScore = score;
+        if (score > currentRecord.BestScore)
+        {
+            currentRecord.BestScore = score;
+            isNewRecord = true;
+        }
 
-        if (stars > record.BestStars)
-            record.BestStars = stars;
+        if (stars > currentRecord.BestStars)
+        {
+            currentRecord.BestStars = stars;
+            isNewRecord = true;
 
-        record.IsCompleted = true;
-        record.IsPerfectlyCompleted |= isPerfect;
+            // –азблокируем следующий уровень если получили 1+ звезды
+            if (stars >= 1 && IsLevelUnlocked(levelId))
+                UnlockLevel(levelId + 1);
+        }
 
-        if (isPerfect && IsLevelUnlocked(levelId))
-            UnlockLevel(levelId + 1);
+        currentRecord.IsCompleted = currentRecord.BestStars >= 1;
+        currentRecord.IsPerfectlyCompleted |= isPerfect;
 
-        SaveProgress();
+        _levelRecords[levelId] = currentRecord;
 
-        Debug.Log($"ќбновлен рекорд уровн€ {levelId}: {score} очков, {stars} звезд");
+        if (isNewRecord)
+        {
+            SaveProgress();
+            Debug.Log($"ќбновлен рекорд уровн€ {levelId}: {score} очков, {stars} звезд");
+        }
     }
 
     public void UnlockLevel(int levelId)

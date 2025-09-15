@@ -1,37 +1,35 @@
-﻿using UnityEngine;
-using System.Threading.Tasks;
-using DG.Tweening;
+﻿using System.Threading.Tasks;
+using UnityEngine;
 
-public class Car
+public class Car : System.IDisposable
 {
     public PassengerType RequiredPassengerType { get; private set; }
     public Vector3 WorldPosition { get; private set; }
-    public GameObject VisualObject { get; private set; }
     public bool IsWaiting { get; private set; } = true;
+    public bool IsFirstInQueue { get; set; } = false;
+    public CarView View { get; set; }
 
-    private Tween _driveTween;
     private readonly ICarService _carService;
 
-    public Car(PassengerType passengerType, Vector3 position, int queuePosition, ICarService carService)
+    public Car(PassengerType passengerType, Vector3 position, ICarService carService)
     {
         RequiredPassengerType = passengerType;
         WorldPosition = position;
         _carService = carService;
-        VisualObject = CreateVisualObject();
     }
 
     public bool CanAcceptPassenger(Passenger passenger)
     {
-        return IsWaiting && passenger.Type == RequiredPassengerType;
+        return IsWaiting && IsFirstInQueue && passenger.Type == RequiredPassengerType;
     }
 
     public bool AcceptPassenger(Passenger passenger)
     {
-        if (!CanAcceptPassenger(passenger))
+        if (CanAcceptPassenger(passenger) == false)
             return false;
 
         IsWaiting = false;
-        passenger.EnterCar(this);
+        passenger.EnterCar();
         DriveAway();
 
         return true;
@@ -39,62 +37,18 @@ public class Car
 
     public async void DriveAway()
     {
-        var targetPosition = WorldPosition + Vector3.right * 10f;
-
-        var completionSource = new TaskCompletionSource<bool>();
-
-        _driveTween = VisualObject.transform.DOMove(targetPosition, 2.0f)
-            .SetEase(Ease.InOutQuad)
-            .OnComplete(() =>
-            {
-                if (VisualObject != null)
-                {
-                    GameObject.Destroy(VisualObject);
-                }
-                completionSource.SetResult(true);
-            });
-
-        await completionSource.Task;
-        (_carService as CarService)?.OnCarLeft(this);
+        await View.DriveAway();
+        _carService.OnCarLeft(this);
     }
 
-    public Task MoveInQueue(Vector3 newPosition)
+    public async Task MoveInQueue(Vector3 newPosition)
     {
         WorldPosition = newPosition;
-
-        _driveTween?.Kill();
-
-        var completionSource = new TaskCompletionSource<bool>();
-
-        _driveTween = VisualObject.transform.DOMove(newPosition, 0.5f)
-            .SetEase(Ease.OutSine)
-            .OnComplete(() => completionSource.SetResult(true));
-
-        return completionSource.Task;
+        await View.MoveToPosition(newPosition);
     }
 
-    private GameObject CreateVisualObject()
+    public void Dispose()
     {
-        var car = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        car.transform.position = WorldPosition;
-        car.transform.localScale = new Vector3(1.2f, 0.8f, 2f);
-        car.GetComponent<Renderer>().material.color = GetCarColor(RequiredPassengerType);
-
-        return car;
-    }
-
-    private Color GetCarColor(PassengerType type)
-    {
-        switch (type)
-        {
-            case PassengerType.Red: 
-                return new Color(0.8f, 0.2f, 0.2f);
-
-            case PassengerType.Blue: 
-                return new Color(0.2f, 0.4f, 0.8f);
-
-            default: 
-                return Color.white;
-        }
+        View?.Dispose();
     }
 }

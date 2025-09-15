@@ -1,6 +1,7 @@
 ﻿public enum CellContentType
 {
-    Empty,
-    Chair,
+    None,
+    StaticChair,
+    DynamicChair,
     Coin
 }

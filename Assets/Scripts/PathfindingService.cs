@@ -2,101 +2,150 @@ using UnityEngine;
 using System.Collections.Generic;
 using Zenject;
 using System;
+using System.Linq;
 
 public class PathfindingService : IPathfindingService, IInitializable
 {
-    [Inject] private LevelLoaderService _levelService;
+    private int _gridWidth;
+    private int _gridHeight;
+    private bool[,] _walkableGrid;
+    private readonly IGridService _gridService;
 
-    public void Initialize() { }
-
-    public PathfindingService(LevelLoaderService levelService)
+    // Направления движения: вверх, вправо, вниз, влево
+    private static readonly Vector2Int[] Directions =
     {
-        _levelService = levelService;
+        new Vector2Int(0, 1),    // Вверх
+        new Vector2Int(1, 0),    // Вправо
+        new Vector2Int(0, -1),   // Вниз
+        new Vector2Int(-1, 0)    // Влево
+    };
+
+    public PathfindingService(IGridService gridService)
+    {
+        _gridService = gridService;
     }
 
-    public List<Vector3> FindPath(Vector3 startWorldPos, Vector3 targetWorldPos)
+    public void Initialize()
     {
-        var startGridPos = _levelService.WorldToGridPosition(startWorldPos);
-        var targetGridPos = _levelService.WorldToGridPosition(targetWorldPos);
-
-        var gridPath = FindPathAStar(startGridPos, targetGridPos);
-
-        return _levelService.GridToWorldPath(gridPath);
+        Debug.Log("PathfindingService initialized");
     }
 
-    private List<Vector2Int> FindPathAStar(Vector2Int start, Vector2Int target)
+    public bool IsPositionWalkable(Vector2Int position)
     {
-        var openSet = new PriorityQueue<Node>();
+        return _gridService.IsPositionValid(position) &&
+               _gridService.IsCellWalkable(position) &&
+               !_gridService.IsCellOccupied(position);
+    }
+
+    public void SetPositionWalkable(Vector2Int position, bool walkable)
+    {
+        _gridService.SetCellWalkable(position, walkable);
+    }
+
+    public void InitializeGrid(int width, int height, bool[,] walkableGrid = null)
+    {
+        _gridWidth = width;
+        _gridHeight = height;
+
+        if (walkableGrid != null && walkableGrid.GetLength(0) == width && walkableGrid.GetLength(1) == height)
+        {
+            _walkableGrid = walkableGrid;
+        }
+        else
+        {
+            // Создаем полностью проходимую сетку по умолчанию
+            _walkableGrid = new bool[width, height];
+            for (int x = 0; x < width; x++)
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    _walkableGrid[x, y] = true;
+                }
+            }
+        }
+    }
+
+    public bool IsPathAvailable(Vector2Int start, Vector2Int end)
+    {
+        return FindPath(start, end) != null;
+    }
+
+    public List<Vector2Int> FindPath(Vector2Int start, Vector2Int end)
+    {
+        if (!IsPositionValid(start) || !IsPositionValid(end))
+            return null;
+
+        if (!IsPositionWalkable(start) || !IsPositionWalkable(end))
+            return null;
+
+        if (start == end)
+            return new List<Vector2Int> { start };
+
+        var openSet = new HashSet<Vector2Int> { start };
         var closedSet = new HashSet<Vector2Int>();
-        var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
+
         var gScore = new Dictionary<Vector2Int, float>();
         var fScore = new Dictionary<Vector2Int, float>();
+        var cameFrom = new Dictionary<Vector2Int, Vector2Int>();
 
+        // Инициализируем стартовые значения
         gScore[start] = 0;
-        fScore[start] = Heuristic(start, target);
-        openSet.Enqueue(new Node(start, fScore[start]), fScore[start]);
+        fScore[start] = HeuristicCost(start, end);
 
         while (openSet.Count > 0)
         {
-            var current = openSet.Dequeue().Position;
+            var current = openSet.OrderBy(pos => fScore.ContainsKey(pos) ? fScore[pos] : float.MaxValue).First();
 
-            if (current == target)
+            if (current == end)
+            {
                 return ReconstructPath(cameFrom, current);
+            }
 
+            openSet.Remove(current);
             closedSet.Add(current);
 
             foreach (var neighbor in GetNeighbors(current))
             {
-                if (closedSet.Contains(neighbor) || _levelService.IsCellWalkable(neighbor) == false)
+                if (closedSet.Contains(neighbor))
                     continue;
 
-                var tentativeGScore = gScore[current] + Distance(current, neighbor);
+                if (!IsPositionWalkable(neighbor))
+                    continue;
 
-                if (gScore.ContainsKey(neighbor) == false || tentativeGScore < gScore[neighbor])
+                var tentativeGScore = gScore[current] + GetDistance(current, neighbor);
+
+                if (!openSet.Contains(neighbor))
                 {
-                    cameFrom[neighbor] = current;
-                    gScore[neighbor] = tentativeGScore;
-                    fScore[neighbor] = gScore[neighbor] + Heuristic(neighbor, target);
-
-                    if (openSet.Contains(new Node(neighbor, 0)) == false)
-                        openSet.Enqueue(new Node(neighbor, fScore[neighbor]), fScore[neighbor]);
+                    openSet.Add(neighbor);
                 }
+                else if (tentativeGScore >= gScore[neighbor])
+                {
+                    continue;
+                }
+
+                cameFrom[neighbor] = current;
+                gScore[neighbor] = tentativeGScore;
+                fScore[neighbor] = gScore[neighbor] + HeuristicCost(neighbor, end);
             }
         }
 
-        return new List<Vector2Int>();
+        // Путь не найден
+        return null;
     }
 
-    private List<Vector2Int> GetNeighbors(Vector2Int position)
+    public List<Vector3> ConvertPathToWorldPositions(List<Vector2Int> gridPath, float yPosition = 0f)
     {
-        var neighbors = new List<Vector2Int>();
-        var directions = new Vector2Int[]
-        {
-            new Vector2Int(0, 1),
-            new Vector2Int(1, 0),
-            new Vector2Int(0, -1),
-            new Vector2Int(-1, 0)
-        };
+        if (gridPath == null)
+            return null;
 
-        foreach (var dir in directions)
-        {
-            var neighbor = position + dir;
+        var worldPath = new List<Vector3>();
 
-            if (_levelService.IsValidGridPosition(neighbor))
-                neighbors.Add(neighbor);
+        foreach (var gridPos in gridPath)
+        {
+            worldPath.Add(new Vector3(gridPos.x + 0.5f, yPosition, gridPos.y + 0.5f));
         }
 
-        return neighbors;
-    }
-
-    private float Heuristic(Vector2Int a, Vector2Int b)
-    {
-        return Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y);
-    }
-
-    private float Distance(Vector2Int a, Vector2Int b)
-    {
-        return Vector2Int.Distance(a, b);
+        return worldPath;
     }
 
     private List<Vector2Int> ReconstructPath(Dictionary<Vector2Int, Vector2Int> cameFrom, Vector2Int current)
@@ -112,17 +161,33 @@ public class PathfindingService : IPathfindingService, IInitializable
         return path;
     }
 
-    private class Node : IComparable<Node>
+    private IEnumerable<Vector2Int> GetNeighbors(Vector2Int position)
     {
-        public Vector2Int Position;
-        public float Priority;
-
-        public Node(Vector2Int position, float priority)
+        foreach (var direction in Directions)
         {
-            Position = position;
-            Priority = priority;
+            var neighbor = position + direction;
+            if (IsPositionValid(neighbor))
+            {
+                yield return neighbor;
+            }
         }
+    }
 
-        public int CompareTo(Node other) => Priority.CompareTo(other.Priority);
+    private bool IsPositionValid(Vector2Int position)
+    {
+        return position.x >= 0 && position.x < _gridWidth &&
+               position.y >= 0 && position.y < _gridHeight;
+    }
+
+    private float HeuristicCost(Vector2Int a, Vector2Int b)
+    {
+        // Манхэттенское расстояние
+        return Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y);
+    }
+
+    private float GetDistance(Vector2Int a, Vector2Int b)
+    {
+        // Евклидово расстояние
+        return Vector2Int.Distance(a, b);
     }
 }

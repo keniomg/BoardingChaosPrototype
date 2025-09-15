@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 public class PassengerService : IPassengerService, IInitializable
 {
-    [Inject] private readonly ILevelLoaderService _levelService;
+    [Inject] private readonly ILevelService _levelService;
     [Inject] private readonly IPathfindingService _pathfindingService;
     [Inject] private readonly ICarService _carService;
     [Inject] private readonly DiContainer _container;
